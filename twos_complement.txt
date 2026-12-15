@@ -1,0 +1,17 @@
+Expected integration outcome for tests/programs/twos_complement.txt
+
+This program requires Role A's opcode-2 LOAD handler.
+
+After LOAD:
+  R1=7F (+127)
+  R2=01 (+1)
+
+After ADD R3 <- R1 + R2:
+  R3=80
+  Signed overflow is reported; execution continues.
+
+Expected final result:
+  Stop reason: HALT
+  Total steps: 4
+  HALT instruction address / final PC: 06
+  Final R1=7F, R2=01, R3=80

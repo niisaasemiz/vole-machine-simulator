@@ -1,0 +1,17 @@
+Expected integration outcome for tests/programs/loops_and_jumps.txt
+
+This program requires Role A's opcode-2 LOAD handler.
+
+Initial values after LOAD:
+  R0=01
+  R1=80
+
+Expected result:
+  Stop reason: HALT
+  Total steps: 23 (2 LOAD instructions + 21 Role B instructions)
+  HALT instruction address / final PC: 0A
+  Final R1: 01
+
+CPU-only unit test:
+  When R0=01 and R1=80 are initialized directly by the test harness, the
+  Role B loop takes 21 steps. This is covered by test_cpu.py.
