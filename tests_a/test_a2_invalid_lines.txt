@@ -1,0 +1,6 @@
+; Rol A Test 2: Gecersiz satir numaralarini listeleme ve cokmeme kontrolu
+00: 2005 ; gecerli satir
+ZZ: 2107 ; satir 3 - gecersiz adres
+04: 12345 ; satir 4 - gecersiz deger uzunlugu (5 basamak)
+06 2201 ; satir 5 - iki nokta eksik
+08: C000 ; gecerli satir
