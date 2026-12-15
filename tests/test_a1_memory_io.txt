@@ -1,0 +1,11 @@
+; Rol A Test 1: Bellek okuma/yazma, dolayli adresleme (D, E) ve F cikti modlari
+00: 2041 ; R0 <- 41 (ASCII 'A', onluk 65)
+02: 3040 ; [40] <- R0 (40 adresine 41 yaz)
+04: 1140 ; R1 <- [40] (40 adresinden R1'e oku -> 41)
+06: 2250 ; R2 <- 50 (hedef bellek adresi)
+08: E102 ; [R2=50] <- R1 (dolayli yazma: 50 adresine 41 yaz)
+0A: D302 ; R3 <- [R2=50] (dolayli okuma: 50 adresinden R3'e oku -> 41)
+0C: F300 ; R3'u iki hex basamak yazdir -> 41
+0E: F301 ; R3'u isaretli onluk yazdir -> 65
+10: F302 ; R3'u ASCII karakter yazdir -> A
+12: C000 ; DUR (HALT)
