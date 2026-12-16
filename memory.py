@@ -2,20 +2,37 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 
+class LoadErrorItem:
+    def __init__(self, line_no: int, message: str) -> None:
+        self.line_no = line_no
+        self.message = message
+
+    def format_line(self) -> str:
+        return f"  Line {self.line_no}: {self.message}"
+
+
 class MemoryLoadError(Exception):
     """Program dosyasında geçersiz satırlar bulunduğunda fırlatılır."""
 
-    def __init__(self, invalid_lines: List[int]):
-        self.invalid_lines = invalid_lines
-        formatted = ", ".join(str(line_no) for line_no in invalid_lines)
-        super().__init__(f"Hatalı satırlar: {formatted}")
+    def __init__(self, errors: List[LoadErrorItem]) -> None:
+        self.errors = errors
+        self.invalid_lines = [err.line_no for err in errors]
+        super().__init__(self.format_report())
+
+    def format_report(self) -> str:
+        lines = ["LOAD ERRORS:"]
+        for err in self.errors:
+            lines.append(err.format_line())
+        lines.append(f"{len(self.errors)} error(s) found. Program not run.")
+        return "\n".join(lines)
 
 
 class Memory:
     """256 adet 1 baytlık (00-FF) hücreden oluşan Vole belleği."""
 
     SIZE = 256
-    LINE_PATTERN = re.compile(r"^\s*([0-9A-Fa-f]{2})\s*:\s*([0-9A-Fa-f]{2}|[0-9A-Fa-f]{4})\s*$")
+    ADDR_VALUE_RE = re.compile(r"^\s*([0-9A-Fa-f]+)\s*:\s*(.+?)\s*$")
+    HEX_ONLY_RE = re.compile(r"^[0-9A-Fa-f]+$")
 
     def __init__(self) -> None:
         self.cells: List[int] = [0] * self.SIZE
@@ -33,16 +50,14 @@ class Memory:
 
     def load_from_file(self, filepath: str) -> None:
         """
-        Program dosyasını okur.
-        Her satır: ADDRESS: VALUE (; sonrası yorum).
-        2 haneli VALUE -> 1 hücre; 4 haneli VALUE -> 2 hücre.
-        Hatalı satır varsa tüm hatalı satır numaralarını listeler ve yüklemez.
+        Program dosyasını okur ve satır satır doğrular.
+        Hatalı satır varsa hiçbir hücre yazmadan tüm hataları MemoryLoadError ile bildirir.
         """
         self.cells = [0] * self.SIZE
         self.modified_addresses.clear()
 
         parsed_entries: List[Tuple[int, bytes]] = []
-        invalid_lines: List[int] = []
+        errors: List[LoadErrorItem] = []
 
         with open(filepath, "r", encoding="utf-8") as file:
             for line_no, raw_line in enumerate(file, start=1):
@@ -50,31 +65,41 @@ class Memory:
                 if not code_part:
                     continue
 
-                match = self.LINE_PATTERN.match(code_part)
-                if not match:
-                    invalid_lines.append(line_no)
+                if ":" not in code_part:
+                    errors.append(LoadErrorItem(line_no, f"missing ':' in '{code_part}'"))
                     continue
 
-                addr_hex, val_hex = match.group(1), match.group(2)
-                addr = int(addr_hex, 16)
-                value_bytes = bytes.fromhex(val_hex)
+                match = self.ADDR_VALUE_RE.match(code_part)
+                if not match:
+                    errors.append(LoadErrorItem(line_no, f"invalid syntax in '{code_part}'"))
+                    continue
 
-                # 4 haneli değer (2 bayt) FF adresinde başlıyorsa 256 sınırını aşar
+                addr_raw, val_raw = match.group(1), match.group(2)
+
+                if len(addr_raw) != 2 or not self.HEX_ONLY_RE.match(addr_raw):
+                    errors.append(LoadErrorItem(line_no, f"invalid address '{code_part}'"))
+                    continue
+
+                if len(val_raw) not in (2, 4) or not self.HEX_ONLY_RE.match(val_raw):
+                    errors.append(LoadErrorItem(line_no, f"invalid hex value '{code_part}'"))
+                    continue
+
+                addr = int(addr_raw, 16)
+                value_bytes = bytes.fromhex(val_raw)
+
                 if addr + len(value_bytes) > self.SIZE:
-                    invalid_lines.append(line_no)
+                    errors.append(LoadErrorItem(line_no, f"address out of range in '{code_part}'"))
                     continue
 
                 parsed_entries.append((addr, value_bytes))
 
-        if invalid_lines:
+        if errors:
             self.cells = [0] * self.SIZE
             self.modified_addresses.clear()
-            raise MemoryLoadError(invalid_lines)
+            raise MemoryLoadError(errors)
 
         for addr, value_bytes in parsed_entries:
             for offset, byte_val in enumerate(value_bytes):
-                # İlk yüklemede belleğe yazılan hücreleri başlangıç durumu sayalım;
-                # çalışma sırasında değişenleri final_state'te ayrıca takip edeceğiz.
                 self.cells[(addr + offset) & 0xFF] = byte_val
 
     def mark_modified(self, addr: int) -> None:
@@ -89,9 +114,9 @@ class Memory:
 
 def format_byte_output(value: int, mode: int, float_decoder: Optional[object] = None) -> str:
     """
-    F komutundaki X moduna göre 1 baytlık (0-255) değeri biçimlendirir:
-    X=0: iki onaltılık basamak
-    X=1: işaretli onluk sayı (-128..127)
+    F komutundaki X moduna göre 1 baytlık değeri biçimlendirir:
+    X=0: iki hex basamak
+    X=1: işaretli onluk (-128..127)
     X=2: ASCII karakter
     X=3: kayan nokta değer
     """
@@ -110,9 +135,7 @@ def format_byte_output(value: int, mode: int, float_decoder: Optional[object] = 
 
     if mode_nibble == 3:
         if callable(float_decoder):
-            result = float_decoder(byte_val)
-            return str(result)
-        # float8 modülü bağlanana kadar yedek gösterim
+            return str(float_decoder(byte_val))
         return f"{byte_val:08b}"
 
     return f"INVALID OUTPUT MODE {mode_nibble:X}"
